@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 1 || ! -f "$1" ]]; then
+    printf 'Usage: %s path/to/main.cpp [< input-file]\n' "${0##*/}" >&2
+    exit 2
+fi
+
+build_dir=$(mktemp -d "${TMPDIR:-/tmp}/atcoder.XXXXXXXX")
+trap 'rm -rf -- "$build_dir"' EXIT
+
+"${CXX:-c++}" "-std=${CXX_STANDARD:-c++17}" -O2 -Wall -Wextra -x c++ -o "$build_dir/main" -- "$1"
+"$build_dir/main"
