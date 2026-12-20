@@ -6,8 +6,9 @@ if [[ $# -ne 1 || ! -f "$1" ]]; then
     exit 2
 fi
 
+repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 build_dir=$(mktemp -d "${TMPDIR:-/tmp}/atcoder.XXXXXXXX")
 trap 'rm -rf -- "$build_dir"' EXIT
 
-"${CXX:-c++}" "-std=${CXX_STANDARD:-c++17}" -O2 -Wall -Wextra -x c++ -o "$build_dir/main" -- "$1"
+"${CXX:-c++}" "-std=${CXX_STANDARD:-c++17}" -O2 -Wall -Wextra -I "$repo_root/include" -x c++ -o "$build_dir/main" -- "$1"
 "$build_dir/main"

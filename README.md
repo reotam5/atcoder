@@ -36,6 +36,8 @@ The output should be `6 test`. To compare it with the expected output in Bash or
 
 The runner uses `c++` and C++17 by default. Use `CXX` to specify a different compiler or `CXX_STANDARD=c++20` to run C++20. To type input manually, omit the input redirection.
 
+Apple Clang does not ship `<bits/stdc++.h>`, so the runner adds [include/](include/) to the include path, which provides a stand-in that includes the standard library headers.
+
 ## Start a new problem
 
 ```bash
