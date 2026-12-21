@@ -21,7 +21,7 @@ If you try Python later, add `main.py` in the same problem folder and reuse the 
 ## Run from VS Code
 
 1. Open this repository as a trusted folder in desktop VS Code. You need Bash and a C++ compiler.
-2. Open the Command Palette (`⌘⇧P` on macOS, `Ctrl+Shift+P` on Linux), choose **Extensions: Install from VSIX…**, and select [atcoder-practice-0.0.4.vsix](vscode-extension/atcoder-practice-0.0.4.vsix).
+2. Open the Command Palette (`⌘⇧P` on macOS, `Ctrl+Shift+P` on Linux), choose **Extensions: Install from VSIX…**, and select [atcoder-practice-0.0.5.vsix](vscode-extension/atcoder-practice-0.0.5.vsix).
 3. Open a problem's `main.cpp`. The actions appear above `main()`. If they don't appear, check that the file is in C++ language mode and that `editor.codeLens` is enabled.
 
 ### Create and run a sample
@@ -32,11 +32,13 @@ Click **Create sample** to open a numbered `.in` and `.out` pair side by side. P
 
 - **Run:** Type input in the integrated terminal. Press Ctrl+D on an empty line to send end-of-input.
 - **Run sample:** Pick one saved case from the menu.
-- **Run all:** Compile once and run every saved case. The terminal shows passes and any differences.
+- **Run all:** Compile once and run every saved case.
 
-![VS Code shows the four actions above main and two passing samples in the terminal](docs/vscode-run-all.png)
+Each result shows **✓ Passed**, **✗ Wrong answer**, or **✗ Runtime error**. Failed cases show the input, expected output, actual output, and anything printed to `cerr`, followed by a summary. Runtime errors explain the cause, such as `main` returning a non-zero value (AtCoder counts that as a runtime error) or an uncaught `.at()` out-of-range exception.
 
-New samples go in `samples/`, or in `sample/` if that's where the problem's existing cases are stored. Output comparisons include whitespace. If only an `.in` file exists, the terminal shows the output without marking it as a pass.
+![VS Code shows the actions above main and a wrong answer with its input, expected output, and actual output](docs/vscode-run-all.png)
+
+New samples go in `samples/`, or in `sample/` if that's where the problem's existing cases are stored. Output comparisons include whitespace. If the only difference is whitespace, the result says so and marks spaces, tabs, and line ends. If only an `.in` file exists, the terminal shows the output without marking it as a pass.
 
 ## Run a solution locally
 

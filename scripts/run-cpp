@@ -58,57 +58,173 @@ repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 build_dir=$(mktemp -d "${TMPDIR:-/tmp}/atcoder.XXXXXXXX")
 trap 'rm -rf -- "$build_dir"' EXIT
 
+if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
+    bold=$'\e[1m' dim=$'\e[2m' red=$'\e[31m' green=$'\e[32m' yellow=$'\e[33m' reset=$'\e[0m'
+else
+    bold='' dim='' red='' green='' yellow='' reset=''
+fi
+max_lines=40
+
+describe_exit() {
+    local status=$1 signal
+    if [[ $status -gt 128 ]]; then
+        signal=$(kill -l "$((status - 128))" 2>/dev/null) || signal=$((status - 128))
+        printf 'crashed with SIG%s' "$signal"
+    else
+        printf 'main returned %s instead of 0' "$status"
+    fi
+}
+
+exit_hint() {
+    local hint
+    case $1 in
+        134) hint='Often an uncaught exception, such as an out-of-range .at() call; see the error output.' ;;
+        136) hint='Arithmetic error, such as integer division by zero.' ;;
+        138|139) hint='Invalid memory access, such as an out-of-bounds index or very deep recursion.' ;;
+        *) [[ $1 -le 128 ]] && hint='Print the answer with cout and return 0; AtCoder treats non-zero exit codes as runtime errors.' ;;
+    esac
+    [[ -z ${hint:-} ]] || printf '  %sHint: %s%s\n' "$dim" "$hint" "$reset"
+}
+
+heading() {
+    printf '%sSample %s%s  %s%s%s%s' "$bold" "$1" "$reset" "$bold" "$2" "$3" "$reset"
+    [[ -z ${4:-} ]] || printf ' %s— %s%s' "$dim" "$4" "$reset"
+    printf '\n'
+}
+
+show_block() {
+    local label=$1 file=$2 visible=${3:-false} total
+    printf '  %s%s%s\n' "$bold" "$label" "$reset"
+    if [[ ! -s "$file" ]]; then
+        printf '    %s(empty)%s\n' "$dim" "$reset"
+        return
+    fi
+    if "$visible"; then
+        awk -v max="$max_lines" 'NR <= max { gsub(/ /, "·"); gsub(/\t/, "→"); print "    " $0 "⏎" }' "$file"
+    else
+        awk -v max="$max_lines" 'NR <= max { print "    " $0 }' "$file"
+    fi
+    total=$(awk 'END { print NR }' "$file")
+    if [[ $total -gt $max_lines ]]; then
+        printf '    %s… %s more lines%s\n' "$dim" "$((total - max_lines))" "$reset"
+    fi
+}
+
+show_stderr() {
+    if [[ -s "$build_dir/stderr" ]]; then
+        show_block "Error output (cerr)" "$build_dir/stderr"
+    fi
+}
+
+# Drops trailing spaces and blank lines so whitespace-only mismatches can be labeled.
+normalize() {
+    awk '{ sub(/[ \t\r]+$/, ""); lines[NR] = $0 } END { n = NR; while (n > 0 && lines[n] == "") n--; for (i = 1; i <= n; i++) print lines[i] }'
+}
+
+plural() {
+    [[ $1 -eq 1 ]] || printf 's'
+}
+
+# Runs in a subshell so Bash's "Abort trap" job notice is discarded, not the program's stderr.
+run_program() {
+    ( "$build_dir/main" 2>&3; status=$?; exit "$status" ) 3>&2 2>/dev/null
+}
+
+# VS Code tasks append a long "terminated with exit code" notice; the printed result already says what failed.
+finish() {
+    if [[ -n ${ATCODER_VSCODE_TASK:-} ]]; then exit 0; fi
+    exit "$1"
+}
+
 if "${CXX:-c++}" "-std=${CXX_STANDARD:-c++17}" -O2 -Wall -Wextra -I "$repo_root/include" -x c++ -o "$build_dir/main" -- "$source_file"; then
     :
 else
     status=$?
-    printf 'Compilation failed (exit %s).\n' "$status" >&2
-    exit "$status"
+    printf '%sCompilation failed%s (exit %s).\n' "$red" "$reset" "$status" >&2
+    finish "$status"
 fi
 
 if ! "$sample_mode"; then
-    if "$build_dir/main"; then
+    if run_program; then
         exit 0
     else
         status=$?
-        printf 'Runtime error (exit %s).\n' "$status" >&2
-        exit "$status"
+        printf '%sRuntime error:%s %s\n' "$red" "$reset" "$(describe_exit "$status")" >&2
+        exit_hint "$status" >&2
+        finish "$status"
     fi
 fi
 
 passed=0
-failed=0
+wrong=0
+crashed=0
+missing=0
 unchecked=0
 for input in "$@"; do
     expected=${input%.in}.out
     name=${input##*/}
     name=${name%.in}
+    printf '\n'
     if [[ ! -f "$input" ]]; then
-        printf 'Sample %s: missing input (%s)\n' "$name" "$input" >&2
-    elif "$build_dir/main" < "$input" > "$build_dir/actual"; then
-        if [[ ! -f "$expected" ]]; then
-            printf 'Sample %s: output (no expected output file)\n' "$name"
-            cat "$build_dir/actual"
-            printf '\n'
-            unchecked=$((unchecked + 1))
-            continue
-        elif diff -u -- "$expected" "$build_dir/actual" > "$build_dir/diff"; then
-            printf 'Sample %s: PASS\n' "$name"
-            passed=$((passed + 1))
-            continue
-        else
-            status=$?
-            if [[ $status -eq 1 ]]; then
-                printf 'Sample %s: FAIL (expected output vs. actual)\n' "$name"
-                cat "$build_dir/diff"
-            else
-                printf 'Sample %s: could not compare output (exit %s)\n' "$name" "$status" >&2
-            fi
-        fi
-    else
-        printf 'Sample %s: runtime error (exit %s)\n' "$name" "$?" >&2
+        heading "$name" "$red" "✗ Missing input" "${input##*/} doesn't exist"
+        missing=$((missing + 1))
+        continue
     fi
-    failed=$((failed + 1))
+
+    if run_program < "$input" > "$build_dir/actual" 2> "$build_dir/stderr"; then
+        status=0
+    else
+        status=$?
+    fi
+
+    if [[ $status -ne 0 ]]; then
+        heading "$name" "$red" "✗ Runtime error" "$(describe_exit "$status")"
+        exit_hint "$status"
+        show_block "Input" "$input"
+        if [[ -s "$build_dir/actual" ]]; then
+            show_block "Output before exit" "$build_dir/actual"
+        fi
+        show_stderr
+        crashed=$((crashed + 1))
+    elif [[ ! -f "$expected" ]]; then
+        heading "$name" "$yellow" "• Not checked" "no ${expected##*/} to compare against"
+        show_block "Got" "$build_dir/actual"
+        show_stderr
+        unchecked=$((unchecked + 1))
+    elif cmp -s -- "$expected" "$build_dir/actual"; then
+        heading "$name" "$green" "✓ Passed"
+        show_stderr
+        passed=$((passed + 1))
+    else
+        visible=false
+        normalize < "$expected" > "$build_dir/expected.normalized"
+        normalize < "$build_dir/actual" > "$build_dir/actual.normalized"
+        if cmp -s -- "$build_dir/expected.normalized" "$build_dir/actual.normalized"; then
+            visible=true
+            heading "$name" "$red" "✗ Wrong answer" "only whitespace differs (· space, → tab, ⏎ line end)"
+        else
+            heading "$name" "$red" "✗ Wrong answer"
+        fi
+        show_block "Input" "$input"
+        show_block "Expected" "$expected" "$visible"
+        show_block "Got" "$build_dir/actual" "$visible"
+        show_stderr
+        wrong=$((wrong + 1))
+    fi
 done
-printf '%s passed, %s failed, %s run without expected output.\n' "$passed" "$failed" "$unchecked"
-[[ $failed -eq 0 ]]
+
+failed=$((wrong + crashed + missing))
+if [[ $failed -gt 0 ]]; then
+    color=$red
+elif [[ $unchecked -gt 0 ]]; then
+    color=$yellow
+else
+    color=$green
+fi
+summary="$passed/$# passed"
+if [[ $wrong -gt 0 ]]; then summary+=" · $wrong wrong answer$(plural "$wrong")"; fi
+if [[ $crashed -gt 0 ]]; then summary+=" · $crashed runtime error$(plural "$crashed")"; fi
+if [[ $missing -gt 0 ]]; then summary+=" · $missing missing input$(plural "$missing")"; fi
+if [[ $unchecked -gt 0 ]]; then summary+=" · $unchecked not checked"; fi
+printf '\n%s%s%s%s\n' "$bold" "$color" "$summary" "$reset"
+if [[ $failed -gt 0 ]]; then finish 1; fi

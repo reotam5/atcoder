@@ -162,7 +162,10 @@ async function run(uri, mode) {
     problem.workspace,
     `${action.title} ${problem.name}`,
     "AtCoder",
-    new vscode.ProcessExecution(problem.runner.fsPath, args, { cwd: problem.cwd }),
+    new vscode.ProcessExecution(problem.runner.fsPath, args, {
+      cwd: problem.cwd,
+      env: { ATCODER_VSCODE_TASK: "1" },
+    }),
   );
   task.presentationOptions = {
     echo: false,
