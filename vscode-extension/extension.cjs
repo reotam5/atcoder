@@ -26,8 +26,7 @@ function getProblem(uri) {
   return { workspace, runner, contest, name: `${contest}/${problem}`, cwd: dirname(uri.fsPath) };
 }
 
-async function createProblem() {
-  const activeUri = vscode.window.activeTextEditor?.document.uri;
+async function createProblem(activeUri = vscode.window.activeTextEditor?.document.uri) {
   const folders = vscode.workspace.workspaceFolders?.filter((folder) => folder.uri.scheme === "file") ?? [];
   if (!folders.length) throw new Error("Open the AtCoder repository as a VS Code folder first.");
 
@@ -37,7 +36,7 @@ async function createProblem() {
   if (!folder) {
     const choice = await vscode.window.showQuickPick(
       folders.map((entry) => ({ label: entry.name, description: entry.uri.fsPath, entry })),
-      { placeHolder: "Pick the AtCoder repository folder" },
+      { placeHolder: "Pick the AtCoder repository folder", ignoreFocusOut: true },
     );
     if (!choice) return;
     folder = choice.entry;
@@ -49,6 +48,7 @@ async function createProblem() {
     title: "AtCoder: Create New Problem",
     prompt: "Enter a contest ID and problem name (letters, numbers, hyphens, or underscores).",
     placeHolder: "abc123/a",
+    ignoreFocusOut: true,
     value: contest ? `${contest}/` : "",
     valueSelection: contest ? [contest.length + 1, contest.length + 1] : undefined,
     validateInput: (value) => valid.test(value.trim()) ? undefined : "Use contest/problem, for example abc123/a.",
@@ -84,12 +84,19 @@ async function provideCodeLenses(document) {
   }
   const position = document.positionAt(main.index);
   const range = new vscode.Range(position, position);
-  return actions.map(({ mode, title, tooltip }) => new vscode.CodeLens(range, {
+  const lenses = actions.map(({ mode, title, tooltip }) => new vscode.CodeLens(range, {
     command: runCommand,
     title,
     tooltip,
     arguments: [document.uri, mode],
   }));
+  lenses.push(new vscode.CodeLens(range, {
+    command: createProblemCommand,
+    title: "Create New Problem",
+    tooltip: "Create and open a new C++ solution",
+    arguments: [document.uri],
+  }));
+  return lenses;
 }
 
 async function sampleInputs(problem) {
