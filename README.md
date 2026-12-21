@@ -21,7 +21,7 @@ If you try Python later, add `main.py` in the same problem folder and reuse the 
 ## Run from VS Code
 
 1. Open this repository as a trusted folder in desktop VS Code. You need Bash and a C++ compiler.
-2. Open the Command Palette (`⌘⇧P` on macOS, `Ctrl+Shift+P` on Linux), choose **Extensions: Install from VSIX…**, and select [atcoder-practice-0.0.2.vsix](vscode-extension/atcoder-practice-0.0.2.vsix).
+2. Open the Command Palette (`⌘⇧P` on macOS, `Ctrl+Shift+P` on Linux), choose **Extensions: Install from VSIX…**, and select [atcoder-practice-0.0.3.vsix](vscode-extension/atcoder-practice-0.0.3.vsix).
 3. Open a problem's `main.cpp`. The actions appear above `main()`. If they don't appear, check that the file is in C++ language mode and that `editor.codeLens` is enabled.
 
 ### Create and run a sample
@@ -60,10 +60,6 @@ Apple Clang does not ship `<bits/stdc++.h>`, so the runner adds [include/](inclu
 
 ## Start a new problem
 
-```bash
-problem=contests/abc123/a
-mkdir -p "$problem"
-cp -n templates/main.cpp "$problem/main.cpp"
-```
+Open the Command Palette, choose **AtCoder: Create New Problem**, and enter `abc123/a` (contest ID, then problem name). The extension creates the folders and opens `contests/abc123/a/main.cpp` from the C++ template. If the solution already exists, it opens without changing it.
 
 Edit `main.cpp`, run it with the problem's sample input, and submit its contents from the task page using the appropriate C++ language option. Commit solutions and samples you want to keep, then push them with `git push`.

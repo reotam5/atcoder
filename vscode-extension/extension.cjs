@@ -1,11 +1,13 @@
 const { execFile } = require("node:child_process");
-const { mkdir, writeFile } = require("node:fs/promises");
+const { copyFile, mkdir, writeFile } = require("node:fs/promises");
+const { constants } = require("node:fs");
 const { basename, dirname, join, relative, sep } = require("node:path");
 const { promisify } = require("node:util");
 const vscode = require("vscode");
 
 const executeFile = promisify(execFile);
 const runCommand = "atcoderPractice.run";
+const createProblemCommand = "atcoderPractice.createProblem";
 const actions = [
   { mode: "run", title: "Run", tooltip: "Type input in the terminal" },
   { mode: "sample", title: "Run sample", tooltip: "Pick one saved sample case" },
@@ -21,7 +23,51 @@ function getProblem(uri) {
     relative(workspace.uri.fsPath, uri.fsPath).split(sep);
   if (directory !== "contests" || !contest || !problem || file !== "main.cpp" || rest.length) return;
   const runner = vscode.Uri.joinPath(workspace.uri, "scripts", "run-cpp");
-  return { workspace, runner, name: `${contest}/${problem}`, cwd: dirname(uri.fsPath) };
+  return { workspace, runner, contest, name: `${contest}/${problem}`, cwd: dirname(uri.fsPath) };
+}
+
+async function createProblem() {
+  const activeUri = vscode.window.activeTextEditor?.document.uri;
+  const folders = vscode.workspace.workspaceFolders?.filter((folder) => folder.uri.scheme === "file") ?? [];
+  if (!folders.length) throw new Error("Open the AtCoder repository as a VS Code folder first.");
+
+  const activeWorkspace = activeUri && vscode.workspace.getWorkspaceFolder(activeUri);
+  let folder = activeWorkspace?.uri.scheme === "file" ? activeWorkspace : undefined;
+  if (!folder && folders.length === 1) folder = folders[0];
+  if (!folder) {
+    const choice = await vscode.window.showQuickPick(
+      folders.map((entry) => ({ label: entry.name, description: entry.uri.fsPath, entry })),
+      { placeHolder: "Pick the AtCoder repository folder" },
+    );
+    if (!choice) return;
+    folder = choice.entry;
+  }
+
+  const valid = /^[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/;
+  const contest = getProblem(activeUri)?.contest;
+  const name = await vscode.window.showInputBox({
+    title: "AtCoder: Create New Problem",
+    prompt: "Enter a contest ID and problem name (letters, numbers, hyphens, or underscores).",
+    placeHolder: "abc123/a",
+    value: contest ? `${contest}/` : "",
+    valueSelection: contest ? [contest.length + 1, contest.length + 1] : undefined,
+    validateInput: (value) => valid.test(value.trim()) ? undefined : "Use contest/problem, for example abc123/a.",
+  });
+  if (name === undefined) return;
+  if (!valid.test(name.trim())) throw new Error("Use contest/problem, for example abc123/a.");
+
+  const template = join(folder.uri.fsPath, "templates", "main.cpp");
+  await vscode.workspace.fs.stat(vscode.Uri.file(template));
+  const problem = join(folder.uri.fsPath, "contests", ...name.trim().split("/"));
+  const source = join(problem, "main.cpp");
+  await mkdir(problem, { recursive: true });
+  try {
+    await copyFile(template, source, constants.COPYFILE_EXCL);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    void vscode.window.showInformationMessage("AtCoder: This problem already exists. Opening it without changes.");
+  }
+  await vscode.window.showTextDocument(vscode.Uri.file(source), { preview: false });
 }
 
 async function provideCodeLenses(document) {
@@ -122,15 +168,17 @@ async function run(uri, mode) {
 }
 
 function activate(context) {
+  const register = (command, handler) => vscode.commands.registerCommand(command, async (...args) => {
+    try {
+      return await handler(...args);
+    } catch (error) {
+      await vscode.window.showErrorMessage(`AtCoder: ${error.message}`);
+    }
+  });
   context.subscriptions.push(
     vscode.languages.registerCodeLensProvider({ scheme: "file", language: "cpp" }, { provideCodeLenses }),
-    vscode.commands.registerCommand(runCommand, async (uri, mode) => {
-      try {
-        return await run(uri, mode);
-      } catch (error) {
-        await vscode.window.showErrorMessage(`AtCoder: ${error.message}`);
-      }
-    }),
+    register(runCommand, run),
+    register(createProblemCommand, createProblem),
   );
 }
 
