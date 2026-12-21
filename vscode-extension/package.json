@@ -1,0 +1,23 @@
+{
+  "name": "atcoder-practice",
+  "displayName": "AtCoder Practice",
+  "description": "Run AtCoder C++ solutions and sample cases from the editor.",
+  "version": "0.0.2",
+  "publisher": "atcoder-local",
+  "repository": "https://github.com/reotam5/atcoder",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "activationEvents": [
+    "onLanguage:cpp"
+  ],
+  "main": "./extension.cjs",
+  "files": [
+    "extension.cjs"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  }
+}

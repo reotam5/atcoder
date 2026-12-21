@@ -18,6 +18,26 @@ templates/
 
 If you try Python later, add `main.py` in the same problem folder and reuse the same samples. Add `notes.md` there if you want to record an approach or a mistake to revisit.
 
+## Run from VS Code
+
+1. Open this repository as a trusted folder in desktop VS Code. You need Bash and a C++ compiler.
+2. Open the Command Palette (`⌘⇧P` on macOS, `Ctrl+Shift+P` on Linux), choose **Extensions: Install from VSIX…**, and select [atcoder-practice-0.0.2.vsix](vscode-extension/atcoder-practice-0.0.2.vsix).
+3. Open a problem's `main.cpp`. The actions appear above `main()`. If they don't appear, check that the file is in C++ language mode and that `editor.codeLens` is enabled.
+
+### Create and run a sample
+
+Click **Create sample** to open a numbered `.in` and `.out` pair side by side. Paste the input into `.in` and the expected output into `.out`, then save both. Existing cases aren't overwritten.
+
+![VS Code shows a new sample input and expected output side by side](docs/vscode-create-sample.png)
+
+- **Run:** Type input in the integrated terminal. Press Ctrl+D on an empty line to send end-of-input.
+- **Run sample:** Pick one saved case from the menu.
+- **Run all:** Compile once and run every saved case. The terminal shows passes and any differences.
+
+![VS Code shows the four actions above main and two passing samples in the terminal](docs/vscode-run-all.png)
+
+New samples go in `samples/`, or in `sample/` if that's where the problem's existing cases are stored. Output comparisons include whitespace. If only an `.in` file exists, the terminal shows the output without marking it as a pass.
+
 ## Run a solution locally
 
 From the repository root, run the included [Welcome to AtCoder](https://atcoder.jp/contests/abs/tasks/practice_1?lang=en) example:

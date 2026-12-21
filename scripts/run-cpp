@@ -1,14 +1,114 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 1 || ! -f "$1" ]]; then
+usage() {
     printf 'Usage: %s path/to/main.cpp [< input-file]\n' "${0##*/}" >&2
+    printf '       %s --samples path/to/main.cpp sample.in [sample.in ...]\n' "${0##*/}" >&2
+    printf '       %s --list-samples path/to/problem\n' "${0##*/}" >&2
+    exit 2
+}
+
+list_samples() {
+    local folder input expected found
+    shopt -s nullglob dotglob
+    for folder in "$1/samples" "$1/sample"; do
+        [[ -e "$folder" ]] || continue
+        if [[ ! -d "$folder" || ! -r "$folder" || ! -x "$folder" ]]; then
+            printf 'Cannot read sample folder: %s\n' "$folder" >&2
+            return 1
+        fi
+        found=false
+        for input in "$folder"/*.in; do
+            [[ -f "$input" ]] || continue
+            printf '%s\0' "$input"
+            found=true
+        done
+        for expected in "$folder"/*.out; do
+            input=${expected%.out}.in
+            [[ -f "$expected" && ! -f "$input" ]] || continue
+            printf '%s\0' "$input"
+            found=true
+        done
+        if "$found"; then return 0; fi
+    done
+}
+
+if [[ ${1:-} == --list-samples ]]; then
+    [[ $# -eq 2 && -d "$2" ]] || usage
+    list_samples "$2" | sort -zV
+    exit
+fi
+
+sample_mode=false
+if [[ ${1:-} == --samples ]]; then
+    sample_mode=true
+    shift
+    [[ $# -ge 2 ]] || usage
+else
+    [[ $# -eq 1 ]] || usage
+fi
+if [[ ! -f "$1" ]]; then
+    printf 'Solution not found: %s\n' "$1" >&2
     exit 2
 fi
+source_file=$1
+shift
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 build_dir=$(mktemp -d "${TMPDIR:-/tmp}/atcoder.XXXXXXXX")
 trap 'rm -rf -- "$build_dir"' EXIT
 
-"${CXX:-c++}" "-std=${CXX_STANDARD:-c++17}" -O2 -Wall -Wextra -I "$repo_root/include" -x c++ -o "$build_dir/main" -- "$1"
-"$build_dir/main"
+if "${CXX:-c++}" "-std=${CXX_STANDARD:-c++17}" -O2 -Wall -Wextra -I "$repo_root/include" -x c++ -o "$build_dir/main" -- "$source_file"; then
+    :
+else
+    status=$?
+    printf 'Compilation failed (exit %s).\n' "$status" >&2
+    exit "$status"
+fi
+
+if ! "$sample_mode"; then
+    if "$build_dir/main"; then
+        exit 0
+    else
+        status=$?
+        printf 'Runtime error (exit %s).\n' "$status" >&2
+        exit "$status"
+    fi
+fi
+
+passed=0
+failed=0
+unchecked=0
+for input in "$@"; do
+    expected=${input%.in}.out
+    name=${input##*/}
+    name=${name%.in}
+    if [[ ! -f "$input" ]]; then
+        printf 'Sample %s: missing input (%s)\n' "$name" "$input" >&2
+    elif "$build_dir/main" < "$input" > "$build_dir/actual"; then
+        if [[ ! -f "$expected" ]]; then
+            printf 'Sample %s: output (no expected output file)\n' "$name"
+            cat "$build_dir/actual"
+            printf '\n'
+            unchecked=$((unchecked + 1))
+            continue
+        elif diff -u -- "$expected" "$build_dir/actual" > "$build_dir/diff"; then
+            printf 'Sample %s: PASS\n' "$name"
+            passed=$((passed + 1))
+            continue
+        else
+            status=$?
+            if [[ $status -eq 1 ]]; then
+                printf 'Sample %s: FAIL (expected output vs. actual)\n' "$name"
+                cat "$build_dir/diff"
+            else
+                printf 'Sample %s: could not compare output (exit %s)\n' "$name" "$status" >&2
+            fi
+        fi
+    else
+        printf 'Sample %s: runtime error (exit %s)\n' "$name" "$?" >&2
+    fi
+    failed=$((failed + 1))
+done
+printf '%s passed, %s failed, %s run without expected output.\n' "$passed" "$failed" "$unchecked"
+[[ $failed -eq 0 ]]
